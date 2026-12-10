@@ -40,6 +40,66 @@ void test_edhoc_initiator_x509_x5t_rfc9529();
 void test_edhoc_responder_x509_x5t_rfc9529();
 
 /**
+ * @brief       Test EDHOC initiator according to RFC9529 Section 3.
+ *              Static DH authentication, CCS identified by 'kid'.
+ */
+void test_edhoc_initiator_static_dh_kid_rfc9529();
+
+/**
+ * @brief       Test EDHOC responder according to RFC9529 Section 3.
+ *              Static DH authentication, CCS identified by 'kid'.
+ */
+void test_edhoc_responder_static_dh_kid_rfc9529();
+
+/**
+ * @brief       Test EDHOC initiator with RFC9529 Section 3 and C_R = h''.
+ */
+void test_edhoc_initiator_empty_c_r(void);
+
+/**
+ * @brief       Test EDHOC responder with RFC9529 Section 3 and C_R = h''.
+ */
+void test_edhoc_responder_empty_c_r(void);
+
+/**
+ * @brief       Tests the compact encoding of a 'kid' in id_cred2kid().
+ */
+void t_kid_id_cred2kid(void);
+
+/**
+ * @brief       Tests the reconstruction of ID_CRED_x from a 'kid' in
+ *              plaintext_split().
+ */
+void t_kid_plaintext_split(void);
+
+/**
+ * @brief       Tests the credential lookup with RFC 9528 and int 'kid's.
+ */
+void t_kid_retrieve_cred(void);
+
+/**
+ * @brief       Tests that an uncompressed static DH public key is retrieved
+ *              as its x-coordinate.
+ */
+void t_retrieve_cred_uncompressed_g(void);
+
+/**
+ * @brief       Tests that plaintext_split() keeps a map in ID_CRED_x as sent
+ *              and rejects a malformed one.
+ */
+void t_id_cred_map_plaintext_split(void);
+
+/**
+ * @brief       Tests plaintext_split() with a deeply nested map in ID_CRED_x.
+ */
+void t_id_cred_map_nesting(void);
+
+/**
+ * @brief       Tests a handshake in which message_3 is larger than message_2.
+ */
+void t_message_3_larger_than_message_2(void);
+
+/**
  * @brief 		Tests the functions of the exporter interface
  */
 void test_exporter(void);
@@ -57,4 +117,9 @@ void test_initiator_responder_interaction(int vec_num);
 
 void t_initiator_responder_interaction1();
 void t_initiator_responder_interaction2();
+
+/**
+ * @brief       Tests that the initiator receives a non-empty EAD_4 as sent.
+ */
+void t_message_4_ead(void);
 #endif
