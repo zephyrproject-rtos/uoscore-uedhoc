@@ -20,17 +20,6 @@ bool c_x_is_encoded_int(const struct byte_array *c_i)
 	}
 }
 
-
-bool c_r_is_raw_int(const struct byte_array *c_r)
-{
-	if (c_r->len == 1 && c_r->ptr[0] >= -24 && c_r->ptr[0] <= 23) {
-		return true;
-	} else {
-		return false;
-	}
-}
-
-
 enum err encode_int(int32_t *in, uint32_t in_len, struct byte_array *out)
 {
 	size_t payload_len_out;
@@ -38,6 +27,18 @@ enum err encode_int(int32_t *in, uint32_t in_len, struct byte_array *out)
 					  &payload_len_out),
 		   0);
 	out->len = (uint32_t)payload_len_out;
+	return ok;
+}
+
+enum err c_x_int_encode(int32_t in, struct byte_array *out)
+{
+	if (in < -24 || in > 23) {
+		return cbor_decoding_error;
+	}
+	TRY(encode_int(&in, 1, out));
+	if (!c_x_is_encoded_int(out)) {
+		return cbor_encoding_error;
+	}
 	return ok;
 }
 
