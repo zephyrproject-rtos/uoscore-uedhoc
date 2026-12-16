@@ -34,6 +34,12 @@
 #include <mbedtls/x509.h>
 #include <mbedtls/x509_crt.h>
 
+#if MBEDTLS_VERSION_MAJOR >= 4
+#define CERT_SIG_ALG_ECDSA MBEDTLS_PK_SIGALG_ECDSA
+#else
+#define CERT_SIG_ALG_ECDSA MBEDTLS_PK_ECDSA
+#endif
+
 struct deser_sign_ctx_s {
 	uint8_t *seek;
 	uint8_t *end;
@@ -55,8 +61,15 @@ static int deser_sign_cb(void *void_ctx, int tag, unsigned char *start,
 		struct deser_sign_ctx_s *ctx = void_ctx;
 		uint8_t *unit_end = ctx->seek + ctx->unit_size;
 		if (unit_end <= ctx->end) {
-			memcpy(ctx->seek, start + len - ctx->unit_size,
-			       (uint32_t)ctx->unit_size);
+			memset(ctx->seek, 0, (size_t)ctx->unit_size);
+			if (len >= (size_t)ctx->unit_size) {
+				memcpy(ctx->seek,
+				       start + len - (size_t)ctx->unit_size,
+				       (size_t)ctx->unit_size);
+			} else {
+				memcpy(ctx->seek + (ctx->unit_size - (int)len),
+				       start, len);
+			}
 			ctx->seek = unit_end;
 		}
 	}
@@ -85,7 +98,7 @@ static int find_pk_cb(void *void_ppk, int tag, unsigned char *start, size_t len)
 #define ISSUER_CN_OID "\x55\x04\x03"
 
 #define EXPECTO_TAG(tag, cursor, len)                                          \
-	if (*cursor != tag) {                                                  \
+	if (cursor >= end || *cursor != tag) {                                 \
 		rv = wrong_parameter;                                          \
 		PRINTF(RED                                                     \
 		       "Runtime error: expected %s tag at %s:%d\n\n" RESET,    \
@@ -93,8 +106,11 @@ static int find_pk_cb(void *void_ppk, int tag, unsigned char *start, size_t len)
 		break;                                                         \
 	} else {                                                               \
 		cursor++;                                                      \
-		mbedtls_asn1_get_len(&cursor, end, &len);                      \
-		if (0 == *cursor) {                                            \
+		if (0 != mbedtls_asn1_get_len(&cursor, end, &len)) {           \
+			rv = wrong_parameter;                                  \
+			break;                                                 \
+		}                                                              \
+		if (0 < len && 0 == *cursor) {                                 \
 			cursor++;                                              \
 			len--;                                                 \
 		}                                                              \
@@ -334,7 +350,7 @@ enum err cert_x509_verify(struct const_byte_array *cert,
 	enum sign_alg sign_alg;
 
 	/* make sure it is ECDSA */
-	if (MBEDTLS_PK_ECDSA == m_cert.sig_pk) {
+	if (CERT_SIG_ALG_ECDSA == m_cert.sig_pk) {
 		sign_alg = ES256;
 	} else {
 		mbedtls_x509_crt_free(&m_cert);
@@ -412,7 +428,7 @@ enum err cert_x509_verify(struct const_byte_array *cert,
 	do {
 		const uint8_t *cursor = cert->ptr;
 		const uint8_t *end = &cert->ptr[cert->len];
-		uint32_t len;
+		uint32_t len = 0;
 
 		/* Get first tag, which should be first sequence */
 		EXPECTO_TAG(ASN1_SEQUENCE, cursor, len);
@@ -425,10 +441,20 @@ enum err cert_x509_verify(struct const_byte_array *cert,
 		/* Iterate over 6 elements to get to public key according to X.509 schema */
 		for (uint32_t iter = 0; iter < 6; iter++) {
 			/* TAG shall not be parsed as it is not used */
+			if (cursor >= end) {
+				rv = wrong_parameter;
+				break;
+			}
 			cursor++;
 			/* Get section length */
-			mbedtls_asn1_get_len(&cursor, end, &len);
+			if (0 != mbedtls_asn1_get_len(&cursor, end, &len)) {
+				rv = wrong_parameter;
+				break;
+			}
 			cursor += len;
+		}
+		if (wrong_parameter == rv) {
+			break;
 		}
 
 		/* Here should be 7th element with information about key */
@@ -443,7 +469,7 @@ enum err cert_x509_verify(struct const_byte_array *cert,
 		EXPECTO_TAG(ASN1_BIT_STRING, cursor, len);
 
 		/* Now cursor points to public key */
-		_memcpy_s(pk->ptr, pk->len, cursor, (uint32_t)len);
+		TRY(_memcpy_s(pk->ptr, pk->len, cursor, (uint32_t)len));
 		pk->len = (uint32_t)len;
 		PRINT_ARRAY("pk from cert", pk->ptr, pk->len);
 
@@ -464,7 +490,7 @@ enum err cert_x509_verify(struct const_byte_array *cert,
 		EXPECTO_TAG(ASN1_INTEGER, cursor, len);
 
 		TRY_EXPECT((cursor + len) <= end, 1);
-		_memcpy_s(sig.ptr, SIGNATURE_SIZE, cursor, (uint32_t)len);
+		TRY(_memcpy_s(sig.ptr, SIGNATURE_SIZE, cursor, (uint32_t)len));
 		sig.len = len;
 		cursor += len;
 		PRINT_ARRAY("Certificate signature - part1", sig.ptr,
@@ -472,9 +498,9 @@ enum err cert_x509_verify(struct const_byte_array *cert,
 
 		EXPECTO_TAG(ASN1_INTEGER, cursor, len);
 		TRY_EXPECT((cursor + len) <= end, 1);
-		_memcpy_s(sig.ptr + sig.len,
-			  (uint32_t)(SIGNATURE_SIZE - sig.len), cursor,
-			  (uint32_t)len);
+		TRY(_memcpy_s(sig.ptr + sig.len,
+			      (uint32_t)(SIGNATURE_SIZE - sig.len), cursor,
+			      (uint32_t)len));
 		sig.len += len;
 		rv = ok;
 		PRINT_ARRAY("Certificate signature", sig.ptr,
